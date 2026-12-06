@@ -1,129 +1,42 @@
-# Monocular Visual Odometry (ORB)
+# Monocular Visual Odometry
 
-This project implements a **monocular visual odometry pipeline** using classical computer vision techniques.  
-It estimates a camera trajectory from a sequence of RGB images using only visual information.
+Estimate camera motion from an ordered RGB image sequence using ORB features and two-view geometry. Developed for Navigation, Mapping and Localization coursework.
 
-The project was developed as part of *Navigation Mapping and Localization – Homework 2*.
+## How it works
 
----
+The pipeline applies CLAHE, extracts ORB features, filters descriptor matches, estimates the essential matrix, recovers relative pose and chains valid poses into a trajectory. VisPy displays the trajectory and camera orientation. Savitzky–Golay filtering smooths translations after estimation.
 
-## Problem Setup
+This project estimates motion frame by frame. The separate [mapping project](https://github.com/MisterMassad/FullSlamProject) adds sparse 3D points, PnP and pose refinement.
 
-- Input: monocular RGB image sequence with timestamps  
-- Output: estimated camera trajectory (up to scale)  
-- Constraints:
-  - No depth information
-  - No IMU or additional sensors
-  - No camera intrinsics given (estimated from image size)
-  - Unknown global scale
-  - Frame-to-frame motion only
+## Run
 
----
-
-## Pipeline Overview
-
-1. Load image sequence
-2. Convert to grayscale and apply CLAHE
-3. Extract ORB keypoints and descriptors
-4. Match features using KNN + Lowe’s ratio test
-5. Estimate Essential matrix using USAC_MAGSAC
-6. Recover relative camera pose
-7. Apply sanity checks to reject unstable poses
-8. Chain poses into a world trajectory
-9. Export trajectory in TUM format
-10. Smooth translations in post-processing
-
----
-
-## Feature Extraction
-
-- **ORB** is used for keypoint detection and description  
-- **CLAHE** is applied before feature extraction to improve contrast  
-- Other filters were tested and removed since they reduced inlier count such as Gaussian Blur or Bilateral Filtering
-
----
-
-## Feature Matching
-
-- KNN matching with `k = 2`
-- Lowe’s ratio test
-- Frames with too few matches are skipped
-
-No symmetric matching or optical flow is used to keep the pipeline focused on two-view geometry.
-
----
-
-## Pose Estimation
-
-- Essential matrix estimated with **USAC_MAGSAC**
-- Pose recovered using `cv2.recoverPose`
-- Sanity checks applied:
-  - Rotation matrix determinant check
-  - Finite value check
-  - Rotation angle limit (flip guard)
-
-If Essential matrix recovery fails, a **Fundamental matrix fallback** is used and converted to an Essential matrix.
-
----
-
-## Trajectory Construction
-
-Each valid relative pose is converted to a homogeneous transform and chained:
-
-T_world_curr = T_world_prev × T_prev_curr
-
-
-The resulting trajectory is in arbitrary scale, as expected for monocular VO.
-
----
-
-## Visualization
-
-- 2D visualization of keypoints using OpenCV  
-- Real-time 3D trajectory visualization using **VisPy**
-  - World axes
-  - Camera position
-  - Camera orientation axes
-
-Visualization is for inspection only and does not affect estimation.
-
----
-
-## Trajectory Smoothing
-
-- Savitzky–Golay filtering applied **only to translations**
-- Rotations are kept unchanged
-- Smoothing is done in post-processing
-
-Two trajectories are saved:
-- Raw trajectory
-- Smoothed trajectory
-
----
-
-## Output Files
-
-- `traj_estimation.txt` – raw trajectory (TUM format)  
-- `traj_estimation_smooth.txt` – smoothed translation trajectory  
-
-Format: timestamp tx ty tz qx qy qz qw
-
----
-
-## Evaluation
-
-Trajectories were evaluated using the **evo** toolkit with:
-- SIM(3) alignment
-- Scale correction enabled
-- APE and RPE metrics
-
-Rotation safeguards significantly reduced large errors, while smoothing mainly improved translation stability and visual consistency.
-
----
-
-## How to Run
+Use Python 3.10 or later and a desktop session that supports OpenCV and Qt windows.
 
 ```bash
-python main.py --data_dir path/to/image_sequence
+python -m pip install -r requirements.txt
+python VO_Est.py --data_dir "path/to/Dataset_VO"
+```
 
+The input folder must contain lexicographically ordered images. Numeric filenames are interpreted as timestamps; otherwise frame indices are used. With no `--data_dir`, the script looks for `Dataset_VO` in the working directory. The dataset is not included.
 
+## Outputs
+
+| File | Contents |
+| --- | --- |
+| `traj_estimation.txt` | Raw estimated trajectory |
+| `traj_estimation_smooth.txt` | Trajectory with smoothed translations |
+
+Both use TUM format: `timestamp tx ty tz qx qy qz qw`.
+
+Rotate the 3D view with left-drag, pan with Shift + left-drag, and zoom with the mouse wheel. Use Escape to exit the display windows.
+
+## Files
+
+- `VO_Est.py`: estimation, visualization and trajectory export.
+- `Report.pdf`: original coursework report.
+- `requirements.txt`: runtime dependencies.
+- `README.txt`: short plain-text project description.
+
+## Limitations
+
+Monocular motion has unknown scale and accumulates drift. Camera intrinsics are approximated from image dimensions, rather than supplied by calibration. Image quality and low-parallax motion affect pose recovery. The smoothing stage does not correct geometric drift.
